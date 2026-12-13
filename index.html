@@ -762,7 +762,8 @@
     if (!cfg.plan) return;
     var thisYm = ym(new Date());
     var rows = (plan.items || []).filter(function (p) {
-      return p.ym >= thisYm && !cfg.excludes.some(function (x) { return p.nm.indexOf(x) >= 0; });
+      /* 이미 계약이 끝난 계획은 기회가 아니므로 뺀다. */
+      return p.ym >= thisYm && !/계약완료|계약체결/.test(p.note || '') && !cfg.excludes.some(function (x) { return p.nm.indexOf(x) >= 0; });
     }).sort(function (a, b) { return a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : b.amt - a.amt; });
     $('planSummary').textContent = '예정된 발주 (계획) ' + (plan.at ? rows.length + '건' : '');
     var notes = [];
