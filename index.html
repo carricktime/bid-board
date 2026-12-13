@@ -230,10 +230,10 @@
 (function () {
   'use strict';
   var API = 'https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoThngPPSSrch02';
-  var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide' };
+  var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide', tune: 'bb_tune' };
   var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미', '홍보물'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '' };
   var MY = '내 품목';
-  var DAY = 864e5, STALE_MS = 3 * 36e5, PAGE_SIZE = 100, MAX_PAGES = 5, POOL = 3;
+  var DAY = 864e5, STALE_MS = 3 * 36e5, MAX_ROWS = 500, POOL = 3;
 
   var $ = function (id) { return document.getElementById(id); };
   function load(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
@@ -246,6 +246,8 @@
   var hidden = load(LS.hide, {});
   var activeKw = null;
   var busy = false;
+  /* 조달청 허용 범위에 맞춰 자동으로 줄어드는 조회 단위: span = 한 번에 조회하는 날짜 수, rows = 한 번에 받는 건수 */
+  var tune = Object.assign({ span: 7, rows: 100 }, load(LS.tune, {}));
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -274,6 +276,7 @@
 
   /* ---------- API ---------- */
   var ERR_HELP = {
+    '07': '조회 범위가 조달청 허용치를 넘었습니다. 이 문구를 그대로 알려주세요.',
     '20': '인증키로 이 서비스를 쓸 권한이 없습니다. 공공데이터포털에서 활용신청이 되어 있는지 확인하세요.',
     '22': '오늘 사용할 수 있는 조회 횟수를 넘었습니다. 내일 다시 시도하세요.',
     '30': '등록되지 않은 인증키입니다. 키를 다시 복사해 붙여넣거나, 방금 발급받았다면 잠시 뒤 다시 시도하세요.',
@@ -306,33 +309,62 @@
     return { items: items, total: Number(body.totalCount) || items.length };
   }
 
-  async function fetchPage(query, bgn, end, page) {
+  async function fetchPage(query, bgn, end, page, rows) {
     var qs = new URLSearchParams(Object.assign({
-      pageNo: page, numOfRows: PAGE_SIZE, inqryDiv: 1, type: 'json',
+      pageNo: page, numOfRows: rows, inqryDiv: 1, type: 'json',
       inqryBgnDt: stamp(bgn), inqryEndDt: stamp(end)
     }, query));
     var res = await fetch(API + '?serviceKey=' + encKey(key) + '&' + qs.toString());
     return parseResponse(await res.text());
   }
 
-  async function fetchWindow(query, bgn, end) {
+  async function fetchWindow(query, bgn, end, rows) {
     var out = [];
-    for (var page = 1; page <= MAX_PAGES; page++) {
-      var r = await fetchPage(query, bgn, end, page);
-      out = out.concat(r.items);
-      if (page * PAGE_SIZE >= r.total || !r.items.length) break;
+    try {
+      for (var page = 1; page <= Math.ceil(MAX_ROWS / rows); page++) {
+        var r = await fetchPage(query, bgn, end, page, rows);
+        out = out.concat(r.items);
+        if (page * rows >= r.total || !r.items.length) break;
+      }
+    } catch (e) {
+      e.where = stamp(bgn) + '~' + stamp(end) + ', ' + rows + '건씩';
+      throw e;
     }
     return out;
   }
 
-  function windows(days) {
-    var out = [], end = new Date();
-    for (var i = 0; i < Math.ceil(days / 7); i++) {
-      var bgn = new Date(end.getTime() - (7 * DAY - 6e4));
+  /* 오늘부터 거꾸로 days일을, 날짜 span개씩 묶은 구간으로 나눈다. 첫 구간은 현재 시각에서 끝난다. */
+  function dayWindows(days, span) {
+    var out = [], end = new Date(), left = days;
+    while (left > 0) {
+      var n = Math.min(span, left);
+      var bgn = new Date(end); bgn.setDate(bgn.getDate() - (n - 1)); bgn.setHours(0, 0, 0, 0);
       out.push([bgn, end]);
       end = new Date(bgn.getTime() - 6e4);
+      left -= n;
     }
     return out;
+  }
+
+  /* 한 검색 조건을 전체 기간에 대해 조회한다. 범위 초과(코드 07)가 나면 조회 단위를 줄여 다시 시도한다. */
+  async function fetchQuery(query, onItem) {
+    for (;;) {
+      var used = { span: tune.span, rows: tune.rows };
+      var wins = dayWindows(cfg.days, used.span);
+      try {
+        for (var i = 0; i < wins.length; i++) {
+          (await fetchWindow(query, wins[i][0], wins[i][1], used.rows)).forEach(onItem);
+        }
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== '07') throw e;
+        if (used.span === tune.span && used.rows === tune.rows) {
+          if (tune.span > 1) tune.span = Math.ceil(tune.span / 2);
+          else if (tune.rows > 10) { tune.rows = 10; tune.span = 7; }
+          else throw e;
+        }
+      }
+    }
   }
 
   function slim(it, kw) {
@@ -350,16 +382,16 @@
   async function refresh() {
     if (busy || !key) return;
     busy = true; $('refresh').disabled = true; showNotice('');
-    var wins = windows(cfg.days), tasks = [];
-    if (cfg.prdNo) wins.forEach(function (w) { tasks.push([MY, { dtilPrdctClsfcNo: cfg.prdNo }, w[0], w[1]]); });
-    cfg.keywords.forEach(function (kw) { wins.forEach(function (w) { tasks.push([kw, { bidNtceNm: kw }, w[0], w[1]]); }); });
+    var tasks = [];
+    if (cfg.prdNo) tasks.push([MY, { dtilPrdctClsfcNo: cfg.prdNo }]);
+    cfg.keywords.forEach(function (kw) { tasks.push([kw, { bidNtceNm: kw }]); });
     var map = {}, done = 0, failed = [], abort = null;
 
     async function worker() {
       while (tasks.length && !abort) {
         var t = tasks.shift();
         try {
-          (await fetchWindow(t[1], t[2], t[3])).forEach(function (it) {
+          await fetchQuery(t[1], function (it) {
             if (!it || !it.bidNtceNo) return;
             var s = slim(it, t[0]), prev = map[s.no];
             if (!prev) { map[s.no] = s; return; }
@@ -371,7 +403,7 @@
           if (isAuthError(e)) abort = e; else failed.push(e);
         }
         done++;
-        $('status').textContent = '불러오는 중… ' + done + '/' + (done + tasks.length);
+        $('status').textContent = '불러오는 중… ' + done + '/' + total;
       }
     }
     var total = tasks.length, pool = [];
@@ -379,12 +411,15 @@
     await Promise.all(pool);
 
     busy = false; $('refresh').disabled = false;
+    save(LS.tune, tune);
     if (abort) {
       showNotice((ERR_HELP[abort.code] || '조회에 실패했습니다.') + ' (조달청 응답: ' + abort.message + ', 코드 ' + abort.code + ')');
       $('settings').open = true;
     } else if (failed.length === total) {
       var f = failed[0] || {};
-      showNotice('공고를 불러오지 못했습니다. ' + (ERR_HELP[f.code] || '인터넷 연결을 확인한 뒤 다시 시도하세요.') + ' (' + (f.message || '') + (f.code ? ', 코드 ' + f.code : '') + ')');
+      tune = { span: 7, rows: 100 }; save(LS.tune, tune);
+      showNotice('공고를 불러오지 못했습니다. ' + (ERR_HELP[f.code] || (f.code ? '조달청 서버가 요청을 거절했습니다. 이 문구를 그대로 알려주세요.' : '인터넷 연결을 확인한 뒤 다시 시도하세요.')) +
+        ' (' + (f.message || '') + (f.code ? ', 코드 ' + f.code : '') + (f.where ? ', 조회 ' + f.where : '') + ')');
     } else {
       data = { fetchedAt: Date.now(), items: Object.keys(map).map(function (k) { return map[k]; }) };
       save(LS.data, data);
