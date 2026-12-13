@@ -84,6 +84,11 @@
   .tag.new { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
   .tag.kw { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
   .tag.prv { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .plan-row { display: flex; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .plan-row .ym { flex: 0 0 3.2em; font-weight: 700; }
+  .plan-row .body { flex: 1 1 auto; min-width: 0; }
+  .plan-row .won { flex: 0 0 auto; font-weight: 600; white-space: nowrap; }
+  .plan-note { font-size: 13px; color: var(--muted); margin: 6px 0 2px; }
   .info { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; font-size: 14px; background: var(--accent-soft); border: 1px solid var(--line); }
   .info[hidden] { display: none; }
   .tag.mine { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -183,6 +188,7 @@
             <option value="pub">공공(나라장터)</option>
             <option value="prv">민간(누리장터)</option>
             <option value="def">국방(국방전자조달)</option>
+            <option value="kw">공기업(수자원공사)</option>
           </select>
         </label>
         <label><input type="checkbox" id="fClosed"> 마감된 공고 포함</label>
@@ -195,6 +201,14 @@
 
     <section class="list" id="list" aria-label="공고 목록"></section>
   </div>
+
+  <section class="panel" id="planPanel" style="margin-top:16px" hidden>
+    <details id="plans">
+      <summary id="planSummary">예정된 발주 (계획)</summary>
+      <div class="plan-note" id="planNote"></div>
+      <div id="planList"></div>
+    </details>
+  </section>
 
   <section class="panel" id="settingsPanel" style="margin-top:16px" hidden>
     <details id="settings">
@@ -231,6 +245,14 @@
         <div class="hint">"방위사업청_군수품조달정보 입찰공고" 활용신청이 필요합니다. 하루 100회 제한이 있어 2시간에 한 번만 새로 받습니다.</div>
       </div>
       <div class="field">
+        <label><input type="checkbox" id="cfgKwater" style="width:auto"> 공기업(한국수자원공사) 물품 공고도 함께 보기</label>
+        <div class="hint">"한국수자원공사_전자조달 입찰공고" 활용신청이 필요합니다. 2시간에 한 번만 새로 받습니다.</div>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="cfgPlan" style="width:auto"> 예정된 발주(계획)도 함께 보기</label>
+        <div class="hint">조달청 발주계획(세부품명번호 기준)과 방위사업청 조달계획(키워드 기준)을 하루 한 번 받아옵니다. 각각 활용신청이 필요합니다.</div>
+      </div>
+      <div class="field">
         <label><input type="checkbox" id="cfgPrv" style="width:auto"> 민간(누리장터) 공고도 함께 보기</label>
         <div class="hint">공공데이터포털에서 "조달청_누리장터 민간입찰공고서비스" 활용신청이 필요합니다. 인증키는 같은 것을 씁니다.</div>
       </div>
@@ -243,7 +265,7 @@
   </section>
 
   <footer>
-    자료: 조달청 나라장터 입찰공고정보서비스·누리장터 민간입찰공고서비스, 방위사업청 군수품조달정보 입찰공고(공공데이터포털). 물품 공고 중 공고명에 키워드가 들어간 건만 보여주므로, 참가자격과 규격은 반드시 나라장터 원문에서 확인하세요.
+    자료: 조달청 나라장터 입찰공고정보서비스·누리장터 민간입찰공고서비스·발주계획현황서비스, 방위사업청 군수품조달정보 입찰공고·조달계획, 한국수자원공사 전자조달 입찰공고(공공데이터포털). 물품 공고 중 공고명에 키워드가 들어간 건만 보여주므로, 참가자격과 규격은 반드시 나라장터 원문에서 확인하세요.
   </footer>
 </div>
 
@@ -255,13 +277,21 @@
     prv: 'https://apis.data.go.kr/1230000/ao/PrvtBidNtceService/getPrvtBidPblancListInfoThngPPSSrch'
   };
   var API_DEF = 'https://apis.data.go.kr/1690000/BidPblancInfoService/';
+  var API_KW = 'https://apis.data.go.kr/B500001/ebid/tndr3/gdsList';
+  var API_PLAN = 'https://apis.data.go.kr/1230000/ao/OrderPlanSttusService/getOrderPlanSttusListThngPPSSrch';
+  var API_DEFPLAN = 'https://apis.data.go.kr/1690000/PrcurePlanInfoService/getDmstcPrcurePlanList';
   var SRC = {
     prv: { tag: '민간', url: 'https://nuri.g2b.go.kr/', find: '누리장터에서 공고번호로 찾기' },
-    def: { tag: '국방', url: 'https://www.d2b.go.kr/', find: '국방전자조달에서 공고번호로 찾기' }
+    def: { tag: '국방', url: 'https://www.d2b.go.kr/', find: '국방전자조달에서 공고번호로 찾기' },
+    kw: { tag: '공기업', url: 'https://ebid.kwater.or.kr/', find: '수자원공사 전자조달에서 공고번호로 찾기' }
   };
-  var DEF_STALE = 2 * 36e5, DEF_AHEAD_DAYS = 30, QUIET_KINDS = ['등록공고', '정상공고', '진행중'];
-  var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide', tune: 'bb_tune' };
-  var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '', prv: true, def: true };
+  /* 2시간에 한 번만 새로 받는 추가 자료원. fetch는 아래에서 채운다. */
+  var EXT = [{ id: 'def', label: '국방' }, { id: 'kw', label: '수자원공사' }];
+  var PLAN_STALE = 24 * 36e5, PLAN_WINDOW_DAYS = 27, PLAN_MONTHS = 6, DEFPLAN_MONTHS = 12;
+  var DEF_STALE = 2 * 36e5, DEF_AHEAD_DAYS = 30, QUIET_KINDS = ['등록공고', '정상공고', '진행중', '가격입찰'];
+  var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide', tune: 'bb_tune', plan: 'bb_plan' };
+  var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '5312150301', prv: true, def: true, kw: true, plan: true, v: 2 };
+  var PRD_NO = { '개인용소형가방': '5312150301' };
   var MY = '내 품목';
   var DAY = 864e5, STALE_MS = 3 * 36e5, MAX_ROWS = 500, POOL = 3;
 
@@ -269,7 +299,14 @@
   function load(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 공간 부족 시 무시 */ } }
 
-  var cfg = Object.assign({}, DEFAULT_CFG, load(LS.cfg, {}));
+  var cfg = Object.assign({}, DEFAULT_CFG, { v: 1 }, load(LS.cfg, {}));
+  /* 예전 설정에 세부품명번호가 비어 있으면, 품명이 알려진 것일 때 한 번만 채워 준다. */
+  if (cfg.v < 2) {
+    if (!cfg.prdNo && PRD_NO[String(cfg.prdName || '').replace(/\s+/g, '')]) cfg.prdNo = PRD_NO[String(cfg.prdName).replace(/\s+/g, '')];
+    cfg.v = 2;
+    if (localStorage.getItem('bb_cfg')) { try { localStorage.setItem('bb_cfg', JSON.stringify(cfg)); } catch (e) { /* 무시 */ } }
+  }
+  var plan = load(LS.plan, { at: 0, key: '', items: [] });
   var key = load(LS.key, '');
   var data = load(LS.data, { fetchedAt: 0, items: [] });
   var stars = load(LS.star, {});
@@ -461,6 +498,75 @@
     return Object.keys(map).map(function (k) { return map[k]; });
   }
 
+  async function getApi(url, params) {
+    var res = await fetch(url + '?serviceKey=' + encKey(key) + '&' + new URLSearchParams(params).toString());
+    return parseResponse(await res.text());
+  }
+  function ym(d) { return '' + d.getFullYear() + pad(d.getMonth() + 1); }
+  function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+
+  /* 한국수자원공사 물품 공고: 조회 기간에 걸친 달을 받아 공고명에 키워드가 있는 것만 남긴다. */
+  async function fetchKwater() {
+    var today = new Date(), from = new Date(today.getTime() - (cfg.days - 1) * DAY), months = [ym(today)];
+    if (ym(from) !== ym(today)) months.push(ym(from));
+    var out = {};
+    for (var i = 0; i < months.length; i++) {
+      for (var page = 1; page <= 3; page++) {
+        var r = await getApi(API_KW, { pageNo: page, numOfRows: 100, _type: 'json', searchDt: months[i] });
+        r.items.forEach(function (it) {
+          var nm = String(it.tndrPblancNm || ''), kws = cfg.keywords.filter(function (k) { return nm.indexOf(k) >= 0; });
+          var ntce = parseDt(it.tndrPblancDe);
+          if (!kws.length || !it.tndrPbanno || (ntce && ntce.getTime() < from.getTime() - DAY)) return;
+          var clse = String(it.tndrPblancEnddt || '');
+          out['K:' + it.tndrPbanno] = { no: 'K:' + it.tndrPbanno, num: String(it.tndrPbanno), ord: '', nm: nm,
+            inst: '한국수자원공사' + (it.cntrctDeptNm ? ' ' + it.cntrctDeptNm : ''), dm: '', ntce: String(it.tndrPblancDe || ''),
+            clse: /\d{8}/.test(clse.replace(/\D/g, '')) ? clse.replace(/\D/g, '').slice(0, 12) : '', amt: Number(it.tndrPlnprc) || 0,
+            cntrct: it.ctrmthdCdNm || '', sucs: '', prd: it.cntrctDivNm || '', qty: '', unit: '', kind: it.tndrStat || '', url: '', kws: kws, src: 'kw' };
+        });
+        if (page * 100 >= r.total || !r.items.length) break;
+      }
+    }
+    return Object.keys(out).map(function (k) { return out[k]; });
+  }
+
+  /* 예정된 발주: 조달청 발주계획은 발주월 1개월 + 게시일 1개월 이내로만 조회되므로, 달마다 최근 게시분을 받아 쌓아 둔다. */
+  async function fetchPlans(prev, windows) {
+    var now = new Date(), thisYm = ym(now), map = {}, errs = [], off = {};
+    (prev || []).forEach(function (p) { if (p.ym >= thisYm) map[p.id] = p; });
+    if (cfg.prdNo) {
+      try {
+        for (var w = 0; w < windows; w++) {
+          var end = new Date(now.getTime() - w * (PLAN_WINDOW_DAYS + 1) * DAY), bgn = new Date(end.getTime() - PLAN_WINDOW_DAYS * DAY);
+          for (var m = 0; m < PLAN_MONTHS; m++) {
+            var om = ym(addMonths(now, m));
+            var r = await getApi(API_PLAN, { pageNo: 1, numOfRows: 100, type: 'json', orderBgnYm: om, orderEndYm: om,
+              inqryBgnDt: ymd(bgn) + '0000', inqryEndDt: ymd(end) + '2359', dtilPrdctClsfcNo: cfg.prdNo });
+            r.items.forEach(function (it) {
+              var id = 'G:' + (it.orderPlanUntyNo || [it.orderYear, it.orderInsttCd, it.orderPlanSno].join('-'));
+              map[id] = { id: id, src: 'pub', ym: String(it.orderYear || '') + pad(Number(it.orderMnth) || 0), inst: it.orderInsttNm || '', nm: it.bizNm || '(사업명 없음)',
+                amt: Number(it.sumOrderAmt) || 0, cntrct: it.cntrctMthdNm || '', note: it.prcrmntMethd || '', dept: it.deptNm || '',
+                posted: String(it.nticeDt || '').slice(0, 10), noticed: it.ntceNticeYn === 'Y' };
+            });
+          }
+        }
+      } catch (e) { if (isAuthError(e)) off.pub = true; else errs.push('조달청 발주계획: ' + (e.message || e) + (e.code ? ', 코드 ' + e.code : '')); }
+    }
+    try {
+      Object.keys(map).forEach(function (id) { if (map[id].src === 'def') delete map[id]; });
+      for (var i = 0; i < cfg.keywords.length; i++) {
+        var kw = cfg.keywords[i];
+        var d = await getApi(API_DEFPLAN, { pageNo: 1, numOfRows: 100, orderPrearngeMtBegin: thisYm, orderPrearngeMtEnd: ym(addMonths(now, DEFPLAN_MONTHS - 1)), reprsntPrdlstNm: kw });
+        d.items.forEach(function (it) {
+          var id = 'M:' + [it.demandYear, it.orntCode, it.dcsNo].join('-');
+          map[id] = { id: id, src: 'def', ym: String(it.orderPrearngeMt || ''), inst: it.ornt || '', nm: it.reprsntPrdlstNm || '(품목명 없음)',
+            amt: Number(it.budgetAmount) || 0, cntrct: it.cntrctMth || '', note: it.progrsSttus || '', dept: '', posted: '', noticed: false };
+        });
+      }
+    } catch (e) { if (isAuthError(e)) off.def = true; else errs.push('방위사업청 조달계획: ' + (e.message || e) + (e.code ? ', 코드 ' + e.code : '')); }
+    return { items: Object.keys(map).map(function (k) { return map[k]; }), errs: errs, off: off };
+  }
+  function planKey() { return [cfg.prdNo, cfg.keywords.join('|')].join('/'); }
+
   function slim(it, kw, src) {
     if (src === 'prv') {
       return {
@@ -517,16 +623,25 @@
       }
     }
     var total = tasks.length, pool = [];
-    var defOff = false, defErr = null, defItems = null, defKey = cfg.keywords.join('|') + '/' + cfg.days;
-    var defCached = !data.defOff && data.defKey === defKey && Date.now() - (data.defAt || 0) < DEF_STALE;
-    if (cfg.def && !defCached) {
-      pool.push(fetchDefense().then(function (x) { defItems = x; }, function (e) { if (isAuthError(e)) defOff = true; else defErr = e; }));
+    var extKey = cfg.keywords.join('|') + '/' + cfg.days, ext = {};
+    EXT.forEach(function (x) {
+      var st = ext[x.id] = { off: false, err: null, items: null };
+      var cached = !data[x.id + 'Off'] && data[x.id + 'Key'] === extKey && Date.now() - (data[x.id + 'At'] || 0) < DEF_STALE;
+      if (!cfg[x.id] || cached) return;
+      pool.push((x.id === 'def' ? fetchDefense : fetchKwater)().then(function (r) { st.items = r; }, function (e) { if (isAuthError(e)) st.off = true; else st.err = e; }));
+    });
+    var planRes = null, planErr = null;
+    if (cfg.plan && (plan.key !== planKey() || Date.now() - (plan.at || 0) > PLAN_STALE)) {
+      var gap = plan.key === planKey() && plan.at ? Math.ceil((Date.now() - plan.at) / ((PLAN_WINDOW_DAYS + 1) * DAY)) : 3;
+      pool.push(fetchPlans(plan.key === planKey() ? plan.items : [], Math.max(1, Math.min(3, gap))).then(function (r) { planRes = r; }, function (e) { planErr = e; }));
     }
     for (var i = 0; i < Math.min(POOL, total); i++) pool.push(worker());
     await Promise.all(pool);
 
     busy = false; $('refresh').disabled = false;
     save(LS.tune, tune);
+    if (planRes) { plan = { at: Date.now(), key: planKey(), items: planRes.items, errs: planRes.errs, off: planRes.off }; save(LS.plan, plan); }
+    else if (planErr) { plan.errs = [String(planErr.message || planErr)]; }
     if (abort) {
       showNotice((ERR_HELP[abort.code] || '조회에 실패했습니다.') + ' (조달청 응답: ' + abort.message + ', 코드 ' + abort.code + ')');
       $('settings').open = true;
@@ -537,14 +652,23 @@
         ' (' + (f.message || '') + (f.code ? ', 코드 ' + f.code : '') + (f.where ? ', 조회 ' + f.where : '') + ')');
     } else {
       var items = Object.keys(map).map(function (k) { return map[k]; });
-      var defMeta = { at: data.defAt || 0, key: data.defKey || '' };
-      if (cfg.def && defItems) { items = items.concat(defItems); defMeta = { at: Date.now(), key: defKey }; }
-      else if (cfg.def && !defOff) items = items.concat((data.items || []).filter(function (it) { return it.src === 'def'; }));
-      data = { fetchedAt: Date.now(), prvOff: prvOff, defOff: defOff, defAt: defMeta.at, defKey: defMeta.key, items: items };
+      var next = { fetchedAt: Date.now(), prvOff: prvOff };
+      EXT.forEach(function (x) {
+        var st = ext[x.id];
+        next[x.id + 'Off'] = st.off; next[x.id + 'At'] = data[x.id + 'At'] || 0; next[x.id + 'Key'] = data[x.id + 'Key'] || '';
+        if (!cfg[x.id] || st.off) return;
+        if (st.items) { items = items.concat(st.items); next[x.id + 'At'] = Date.now(); next[x.id + 'Key'] = extKey; }
+        else items = items.concat((data.items || []).filter(function (it) { return it.src === x.id; }));
+      });
+      next.items = items;
+      data = next;
       save(LS.data, data);
       var warn = [];
       if (failed.length || prvFailed) warn.push('일부 조회에 실패해 목록이 완전하지 않을 수 있습니다 (' + (failed.length + prvFailed) + '/' + total + '건 실패). 잠시 뒤 새로고침하세요.');
-      if (defErr) warn.push('국방 공고를 새로 받지 못했습니다 (' + (defErr.message || defErr) + (defErr.code ? ', 코드 ' + defErr.code : '') + ').');
+      EXT.forEach(function (x) {
+        var e = ext[x.id].err;
+        if (e) warn.push(x.label + ' 공고를 새로 받지 못했습니다 (' + (e.message || e) + (e.code ? ', 코드 ' + e.code : '') + ').');
+      });
       if (warn.length) showNotice(warn.join(' '));
     }
     render();
@@ -580,11 +704,13 @@
 
     $('prvInfo').hidden = !(cfg.prv && data.prvOff);
     $('defInfo').hidden = !(cfg.def && data.defOff);
-    $('sub').textContent = ['나라장터'].concat(cfg.prv && !data.prvOff ? ['누리장터'] : [], cfg.def && !data.defOff ? ['국방전자조달'] : []).join('·') + ' 공고 · 최근 ' + cfg.days + '일 · 키워드 ' + cfg.keywords.length + '개' + (cfg.prdNo ? ' + 세부품명 ' + cfg.prdNo : '');
+    $('sub').textContent = ['나라장터'].concat(cfg.prv && !data.prvOff ? ['누리장터'] : [], cfg.def && !data.defOff ? ['국방전자조달'] : [], cfg.kw && !data.kwOff ? ['수자원공사'] : []).join('·') + ' 공고 · 최근 ' + cfg.days + '일 · 키워드 ' + cfg.keywords.length + '개' + (cfg.prdNo ? ' + 세부품명 ' + cfg.prdNo : '');
     if (!busy) {
       $('status').textContent = data.fetchedAt
         ? '마지막 업데이트 ' + shortDate(new Date(data.fetchedAt)) : '아직 불러오지 않음';
     }
+
+    renderPlans();
 
     var all = visibleItems().filter(function (it) { return !hidden[it.no]; });
     var open = all.filter(function (it) { return !it.closed; });
@@ -631,6 +757,32 @@
     $('list').innerHTML = rows.map(rowHtml).join('');
   }
 
+  function renderPlans() {
+    $('planPanel').hidden = !cfg.plan;
+    if (!cfg.plan) return;
+    var thisYm = ym(new Date());
+    var rows = (plan.items || []).filter(function (p) {
+      return p.ym >= thisYm && !cfg.excludes.some(function (x) { return p.nm.indexOf(x) >= 0; });
+    }).sort(function (a, b) { return a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : b.amt - a.amt; });
+    $('planSummary').textContent = '예정된 발주 (계획) ' + (plan.at ? rows.length + '건' : '');
+    var notes = [];
+    if (!plan.at) notes.push('새로고침을 누르면 불러옵니다.');
+    else notes.push('아직 공고 전인 계획입니다. 조달청은 내 직접생산 품목으로 등록된 계획, 국방은 품목명에 키워드가 있는 계획만 보여줍니다. 하루 한 번 갱신 · ' + shortDate(new Date(plan.at)));
+    if (!cfg.prdNo) notes.push('세부품명번호가 비어 있어 조달청 발주계획은 조회하지 않았습니다.');
+    if (plan.off && plan.off.pub) notes.push('조달청 발주계획은 "조달청_나라장터 발주계획현황서비스" 활용신청 후 나옵니다.');
+    if (plan.off && plan.off.def) notes.push('국방 조달계획은 "방위사업청_군수품조달정보 조달계획" 활용신청 후 나옵니다.');
+    (plan.errs || []).forEach(function (e) { notes.push('불러오지 못함: ' + e); });
+    $('planNote').innerHTML = notes.map(esc).join('<br>');
+    $('planList').innerHTML = rows.map(function (p) {
+      var meta = [p.inst + (p.dept ? ' ' + p.dept : ''), p.cntrct, p.note, p.posted ? '게시 ' + p.posted.slice(5).replace('-', '/') : ''].filter(Boolean).map(esc).join(' · ');
+      return '<div class="plan-row"><div class="ym">' + esc(p.ym.slice(2, 4) + '.' + p.ym.slice(4)) + '</div>' +
+        '<div class="body">' + esc(p.nm) + '<div class="meta">' + meta + '</div><div class="tags">' +
+        (p.src === 'def' ? '<span class="tag prv">국방</span>' : '<span class="tag mine">직접생산 품목</span>') +
+        (p.noticed ? '<span class="tag">공고됨</span>' : '') + '</div></div>' +
+        '<div class="won">' + money(p.amt) + '</div></div>';
+    }).join('') || (plan.at ? '<div class="plan-note">지금 잡힌 계획이 없습니다. 기관들의 연간 계획은 보통 1~3월에 많이 올라옵니다.</div>' : '');
+  }
+
   function rowHtml(it) {
     var dCls = 'dday', dTxt;
     if (it.closed) { dCls += ' end'; dTxt = '마감'; }
@@ -668,6 +820,8 @@
     $('cfgPrdNo').value = cfg.prdNo || '';
     $('cfgPrv').checked = !!cfg.prv;
     $('cfgDef').checked = !!cfg.def;
+    $('cfgKwater').checked = !!cfg.kw;
+    $('cfgPlan').checked = !!cfg.plan;
     $('cfgKey').value = key;
   }
 
@@ -681,7 +835,7 @@
     if (!kws.length) { showNotice('검색 키워드를 한 개 이상 입력하세요.'); return; }
     var prdNo = $('cfgPrdNo').value.replace(/\D/g, '');
     if (prdNo && prdNo.length !== 10) { showNotice('세부품명번호는 숫자 10자리입니다. 증명서의 번호를 다시 확인하세요.'); return; }
-    cfg = { keywords: kws, excludes: splitList($('cfgEx').value), days: Number($('cfgDays').value) || 14, prdName: $('cfgPrdName').value.trim(), prdNo: prdNo, prv: $('cfgPrv').checked, def: $('cfgDef').checked };
+    cfg = { keywords: kws, excludes: splitList($('cfgEx').value), days: Number($('cfgDays').value) || 14, prdName: $('cfgPrdName').value.trim(), prdNo: prdNo, prv: $('cfgPrv').checked, def: $('cfgDef').checked, kw: $('cfgKwater').checked, plan: $('cfgPlan').checked, v: 2 };
     key = $('cfgKey').value.trim();
     save(LS.cfg, cfg); save(LS.key, key);
     if (activeKw && activeKw !== MY && kws.indexOf(activeKw) < 0) activeKw = null;
