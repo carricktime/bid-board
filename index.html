@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="입찰공고">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
+<title>가방 입찰공고 모아보기</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --surface: #ffffff; --ink: #1c1b18; --muted: #6b675f; --line: #e4e1d8;
+    --accent: #1f5f5b; --accent-soft: #e3efed; --warn: #b4541a; --warn-soft: #fbeadb;
+    --star: #c98a00; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171614; --surface: #201f1c; --ink: #eceae4; --muted: #a09c92; --line: #34322d;
+      --accent: #6fc1b8; --accent-soft: #1f3533; --warn: #f0a060; --warn-soft: #3a2a1c; --star: #e6b23c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .head-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  button, select, input { font: inherit; color: inherit; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
+    padding: 7px 14px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .tile b { display: block; font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .tile.urgent b { color: var(--warn); }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .controls label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .controls select, .controls input[type=search] {
+    border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px;
+  }
+  .controls input[type=search] { min-width: 180px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 11px;
+    font-size: 13px; cursor: pointer;
+  }
+  .chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .chip small { color: var(--muted); font-weight: 400; margin-left: 3px; }
+
+  .notice { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; font-size: 14px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+  .notice[hidden] { display: none; }
+
+  .list { display: grid; gap: 8px; }
+  .row {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 14px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px;
+  }
+  .row.closed { opacity: .6; }
+  .dday { text-align: center; border-radius: 8px; padding: 6px 0; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dday small { display: block; font-weight: 400; font-size: 11px; }
+  .dday.soon { background: var(--warn-soft); color: var(--warn); }
+  .dday.end { background: var(--bg); color: var(--muted); }
+  .title { font-weight: 600; text-decoration: none; color: var(--ink); overflow-wrap: anywhere; }
+  a.title:hover { color: var(--accent); text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+  .tags { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag { font-size: 12px; border-radius: 5px; padding: 1px 7px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  .tag.new { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .tag.kw { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+  .tag.mine { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .row.mine { border-left: 4px solid var(--accent); }
+  .amt { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .amt small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .acts { display: flex; gap: 4px; }
+  .icon { border: 0; background: none; cursor: pointer; font-size: 18px; padding: 4px 6px; border-radius: 6px; color: var(--muted); }
+  .icon:hover { background: var(--bg); }
+  .icon.on { color: var(--star); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+  .setup h2 { margin: 0 0 6px; font-size: 18px; }
+  .setup ol { margin: 8px 0 14px; padding-left: 20px; }
+  .setup li { margin: 4px 0; }
+  .field { display: grid; gap: 4px; margin-bottom: 12px; }
+  .field label { font-size: 13px; color: var(--muted); }
+  .field input, .field select { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  .hint { font-size: 12px; color: var(--muted); }
+  a { color: var(--accent); }
+  details > summary { cursor: pointer; font-weight: 600; }
+  details[open] > summary { margin-bottom: 12px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 720px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 56px minmax(0, 1fr); }
+    .amt { grid-column: 2; text-align: left; }
+    .amt small { display: inline; margin-left: 6px; }
+    .acts { grid-column: 2; }
+    .icon { font-size: 22px; padding: 8px 12px; }
+    .controls input[type=search] { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>가방 입찰공고 모아보기</h1>
+      <div class="sub" id="sub">나라장터 물품 공고</div>
+    </div>
+    <div class="head-actions">
+      <span class="sub" id="status" role="status" aria-live="polite"></span>
+      <button class="btn primary" id="refresh">새로고침</button>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <section class="panel setup" id="setup" hidden>
+    <h2>처음 한 번만 설정하면 됩니다</h2>
+    <div>조달청 공식 데이터를 받아오려면 무료 인증키가 필요합니다.</div>
+    <ol>
+      <li><a href="https://www.data.go.kr/data/15129394/openapi.do" target="_blank" rel="noopener">공공데이터포털의 "조달청_나라장터 입찰공고정보서비스"</a> 페이지에서 로그인 후 <b>활용신청</b>을 누릅니다 (자동 승인).</li>
+      <li>마이페이지에서 <b>일반 인증키</b>를 복사합니다.</li>
+      <li>아래 칸에 붙여넣고 저장합니다.</li>
+    </ol>
+    <div class="field">
+      <label for="key0">인증키</label>
+      <input id="key0" type="password" autocomplete="off" spellcheck="false">
+    </div>
+    <button class="btn primary" id="saveKey0">저장하고 공고 불러오기</button>
+    <div class="hint" style="margin-top:8px">인증키는 이 컴퓨터의 브라우저에만 저장되고, 조달청 API 서버로만 전송됩니다.</div>
+  </section>
+
+  <div id="board" hidden>
+    <section class="tiles" aria-label="요약">
+      <div class="tile"><b id="tOpen">0</b><span>진행 중인 공고</span></div>
+      <div class="tile urgent"><b id="tSoon">0</b><span>오늘·내일 마감</span></div>
+      <div class="tile"><b id="tNew">0</b><span>최근 24시간 신규</span></div>
+      <div class="tile"><b id="tMine">0</b><span>내 직접생산 품목</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="controls">
+        <label>금액
+          <select id="fAmt">
+            <option value="all">전체</option>
+            <option value="s">2천만원 이하</option>
+            <option value="m">2천만~1억원</option>
+            <option value="l">1억원 초과</option>
+          </select>
+        </label>
+        <label>정렬
+          <select id="fSort">
+            <option value="clse">마감 임박순</option>
+            <option value="ntce">최신 공고순</option>
+            <option value="amt">금액 큰 순</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="fClosed"> 마감된 공고 포함</label>
+        <label><input type="checkbox" id="fStar"> 관심만</label>
+        <label><input type="checkbox" id="fHidden"> 숨긴 공고 보기</label>
+        <input type="search" id="fText" placeholder="공고명·기관 검색" aria-label="공고명·기관 검색">
+      </div>
+      <div class="chips" id="chips" aria-label="키워드별 보기"></div>
+    </section>
+
+    <section class="list" id="list" aria-label="공고 목록"></section>
+  </div>
+
+  <section class="panel" id="settingsPanel" style="margin-top:16px" hidden>
+    <details id="settings">
+      <summary>설정</summary>
+      <div class="field">
+        <label for="cfgKw">검색 키워드 (쉼표로 구분, 공고명에 포함된 단어)</label>
+        <input id="cfgKw" type="text">
+      </div>
+      <div class="field">
+        <label for="cfgEx">제외할 단어 (쉼표로 구분, 공고명에 있으면 목록에서 뺌)</label>
+        <input id="cfgEx" type="text" placeholder="예: 식품, 임차">
+      </div>
+      <div class="field">
+        <label for="cfgPrdName">직접생산확인 세부품명</label>
+        <input id="cfgPrdName" type="text">
+      </div>
+      <div class="field">
+        <label for="cfgPrdNo">세부품명번호 (직접생산확인증명서에 적힌 10자리 숫자)</label>
+        <input id="cfgPrdNo" type="text" inputmode="numeric" placeholder="비워 두면 공고명 키워드로만 찾습니다">
+        <div class="hint">번호를 넣으면 공고명에 "가방"이 없어도 이 품목으로 등록된 공고를 찾아냅니다.</div>
+      </div>
+      <div class="field">
+        <label for="cfgDays">조회 기간</label>
+        <select id="cfgDays">
+          <option value="7">최근 7일</option>
+          <option value="14">최근 14일</option>
+          <option value="21">최근 21일</option>
+          <option value="28">최근 28일</option>
+        </select>
+        <div class="hint">조달청 API는 한 번에 7일씩만 조회됩니다. 기간이 길수록 불러오는 시간이 늘어납니다.</div>
+      </div>
+      <div class="field">
+        <label for="cfgKey">인증키</label>
+        <input id="cfgKey" type="password" autocomplete="off" spellcheck="false">
+      </div>
+      <button class="btn primary" id="saveCfg">저장하고 다시 불러오기</button>
+    </details>
+  </section>
+
+  <footer>
+    자료: 조달청 나라장터 입찰공고정보서비스(공공데이터포털). 물품 공고 중 공고명에 키워드가 들어간 건만 보여주므로, 참가자격과 규격은 반드시 나라장터 원문에서 확인하세요.
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API = 'https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoThngPPSSrch02';
+  var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide' };
+  var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미', '홍보물'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '' };
+  var MY = '내 품목';
+  var DAY = 864e5, STALE_MS = 3 * 36e5, PAGE_SIZE = 100, MAX_PAGES = 5, POOL = 3;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function load(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 공간 부족 시 무시 */ } }
+
+  var cfg = Object.assign({}, DEFAULT_CFG, load(LS.cfg, {}));
+  var key = load(LS.key, '');
+  var data = load(LS.data, { fetchedAt: 0, items: [] });
+  var stars = load(LS.star, {});
+  var hidden = load(LS.hide, {});
+  var activeKw = null;
+  var busy = false;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function stamp(d) { return '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes()); }
+  function parseDt(s) { if (!s) return null; var d = new Date(String(s).trim().replace(' ', 'T')); return isNaN(d) ? null : d; }
+  function splitList(s) { return String(s || '').split(/[,，\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function encKey(k) { return /%[0-9a-f]{2}/i.test(k) ? k : encodeURIComponent(k); }
+
+  function money(n) {
+    if (!n) return '금액 미기재';
+    if (n >= 1e8) return (Math.round(n / 1e7) / 10).toLocaleString('ko-KR') + '억원';
+    if (n >= 1e4) return Math.round(n / 1e4).toLocaleString('ko-KR') + '만원';
+    return n.toLocaleString('ko-KR') + '원';
+  }
+  function shortDate(d) { return d ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : ''; }
+  function dayDiff(d) {
+    var a = new Date(); a.setHours(0, 0, 0, 0);
+    var b = new Date(d); b.setHours(0, 0, 0, 0);
+    return Math.round((b - a) / DAY);
+  }
+
+  /* ---------- API ---------- */
+  var ERR_HELP = {
+    '20': '인증키로 이 서비스를 쓸 권한이 없습니다. 공공데이터포털에서 활용신청이 되어 있는지 확인하세요.',
+    '22': '오늘 사용할 수 있는 조회 횟수를 넘었습니다. 내일 다시 시도하세요.',
+    '30': '등록되지 않은 인증키입니다. 키를 다시 복사해 붙여넣거나, 방금 발급받았다면 잠시 뒤 다시 시도하세요.',
+    '31': '인증키 사용 기간이 끝났습니다. 공공데이터포털에서 연장하세요.',
+    '32': '등록되지 않은 접속 환경입니다. 공공데이터포털의 활용신청 정보를 확인하세요.'
+  };
+  function ApiError(code, msg) { this.code = String(code || ''); this.message = msg || '알 수 없는 오류'; }
+  function isAuthError(e) { return e instanceof ApiError && ['20', '30', '31', '32'].indexOf(e.code) >= 0; }
+
+  function parseResponse(text) {
+    var j;
+    try { j = JSON.parse(text); }
+    catch (e) {
+      var code = (text.match(/<returnReasonCode>(\d+)</) || [])[1];
+      var msg = (text.match(/<returnAuthMsg>([^<]+)</) || text.match(/<errMsg>([^<]+)</) || [])[1];
+      throw new ApiError(code, msg || text.slice(0, 120));
+    }
+    var gw = j.OpenAPI_ServiceResponse && j.OpenAPI_ServiceResponse.cmmMsgHeader;
+    if (gw) throw new ApiError(gw.returnReasonCode, gw.returnAuthMsg || gw.errMsg);
+    var r = j.response || j['nkoneps.com.response.ResponseError'] || j;
+    var h = r.header || {};
+    if (h.resultCode && h.resultCode !== '00') {
+      if (h.resultCode === '03') return { items: [], total: 0 };
+      throw new ApiError(h.resultCode, h.resultMsg);
+    }
+    var body = r.body || {};
+    var items = body.items == null ? [] : body.items;
+    if (!Array.isArray(items)) items = items.item == null ? [] : items.item;
+    if (!Array.isArray(items)) items = [items];
+    return { items: items, total: Number(body.totalCount) || items.length };
+  }
+
+  async function fetchPage(query, bgn, end, page) {
+    var qs = new URLSearchParams(Object.assign({
+      pageNo: page, numOfRows: PAGE_SIZE, inqryDiv: 1, type: 'json',
+      inqryBgnDt: stamp(bgn), inqryEndDt: stamp(end)
+    }, query));
+    var res = await fetch(API + '?serviceKey=' + encKey(key) + '&' + qs.toString());
+    return parseResponse(await res.text());
+  }
+
+  async function fetchWindow(query, bgn, end) {
+    var out = [];
+    for (var page = 1; page <= MAX_PAGES; page++) {
+      var r = await fetchPage(query, bgn, end, page);
+      out = out.concat(r.items);
+      if (page * PAGE_SIZE >= r.total || !r.items.length) break;
+    }
+    return out;
+  }
+
+  function windows(days) {
+    var out = [], end = new Date();
+    for (var i = 0; i < Math.ceil(days / 7); i++) {
+      var bgn = new Date(end.getTime() - (7 * DAY - 6e4));
+      out.push([bgn, end]);
+      end = new Date(bgn.getTime() - 6e4);
+    }
+    return out;
+  }
+
+  function slim(it, kw) {
+    return {
+      no: it.bidNtceNo, ord: it.bidNtceOrd || '', nm: it.bidNtceNm || '(공고명 없음)',
+      inst: it.ntceInsttNm || '', dm: it.dminsttNm || '',
+      ntce: it.bidNtceDt || '', clse: it.bidClseDt || '',
+      amt: Number(it.asignBdgtAmt) || Number(it.presmptPrce) || 0,
+      cntrct: it.cntrctCnclsMthdNm || '', sucs: it.sucsfbidMthdNm || '',
+      prd: it.dtilPrdctClsfcNoNm || '', qty: it.prdctQty || '', unit: it.prdctUnit || '',
+      kind: it.ntceKindNm || '', url: it.bidNtceDtlUrl || it.bidNtceUrl || '', kws: [kw]
+    };
+  }
+
+  async function refresh() {
+    if (busy || !key) return;
+    busy = true; $('refresh').disabled = true; showNotice('');
+    var wins = windows(cfg.days), tasks = [];
+    if (cfg.prdNo) wins.forEach(function (w) { tasks.push([MY, { dtilPrdctClsfcNo: cfg.prdNo }, w[0], w[1]]); });
+    cfg.keywords.forEach(function (kw) { wins.forEach(function (w) { tasks.push([kw, { bidNtceNm: kw }, w[0], w[1]]); }); });
+    var map = {}, done = 0, failed = [], abort = null;
+
+    async function worker() {
+      while (tasks.length && !abort) {
+        var t = tasks.shift();
+        try {
+          (await fetchWindow(t[1], t[2], t[3])).forEach(function (it) {
+            if (!it || !it.bidNtceNo) return;
+            var s = slim(it, t[0]), prev = map[s.no];
+            if (!prev) { map[s.no] = s; return; }
+            var kws = prev.kws.indexOf(t[0]) < 0 ? prev.kws.concat(t[0]) : prev.kws;
+            if (String(s.ord) > String(prev.ord)) map[s.no] = s;
+            map[s.no].kws = kws;
+          });
+        } catch (e) {
+          if (isAuthError(e)) abort = e; else failed.push(e);
+        }
+        done++;
+        $('status').textContent = '불러오는 중… ' + done + '/' + (done + tasks.length);
+      }
+    }
+    var total = tasks.length, pool = [];
+    for (var i = 0; i < Math.min(POOL, total); i++) pool.push(worker());
+    await Promise.all(pool);
+
+    busy = false; $('refresh').disabled = false;
+    if (abort) {
+      showNotice((ERR_HELP[abort.code] || '조회에 실패했습니다.') + ' (조달청 응답: ' + abort.message + ', 코드 ' + abort.code + ')');
+      $('settings').open = true;
+    } else if (failed.length === total) {
+      var f = failed[0] || {};
+      showNotice('공고를 불러오지 못했습니다. ' + (ERR_HELP[f.code] || '인터넷 연결을 확인한 뒤 다시 시도하세요.') + ' (' + (f.message || '') + (f.code ? ', 코드 ' + f.code : '') + ')');
+    } else {
+      data = { fetchedAt: Date.now(), items: Object.keys(map).map(function (k) { return map[k]; }) };
+      save(LS.data, data);
+      if (failed.length) showNotice('일부 키워드 조회에 실패해 목록이 완전하지 않을 수 있습니다 (' + failed.length + '/' + total + '건 실패). 잠시 뒤 새로고침하세요.');
+    }
+    render();
+  }
+
+  /* ---------- 화면 ---------- */
+  function showNotice(msg) { var n = $('notice'); n.textContent = msg; n.hidden = !msg; }
+
+  function norm(s) { return String(s || '').replace(/\s+/g, ''); }
+  function visibleItems() {
+    var now = Date.now();
+    return data.items.filter(function (it) {
+      return !cfg.excludes.some(function (x) { return it.nm.indexOf(x) >= 0; });
+    }).map(function (it) {
+      var clse = parseDt(it.clse), ntce = parseDt(it.ntce);
+      return Object.assign({}, it, {
+        clseD: clse, ntceD: ntce,
+        closed: !!clse && clse.getTime() < now,
+        isNew: !!ntce && now - ntce.getTime() < DAY,
+        dd: clse ? dayDiff(clse) : null,
+        mine: it.kws.indexOf(MY) >= 0 || (!!cfg.prdName && norm(it.prd) === norm(cfg.prdName))
+      });
+    });
+  }
+
+  function render() {
+    var hasKey = !!key;
+    $('setup').hidden = hasKey;
+    $('board').hidden = !hasKey;
+    $('settingsPanel').hidden = !hasKey;
+    $('refresh').hidden = !hasKey;
+    if (!hasKey) { $('status').textContent = ''; return; }
+
+    $('sub').textContent = '나라장터 물품 공고 · 최근 ' + cfg.days + '일 · 키워드 ' + cfg.keywords.length + '개' + (cfg.prdNo ? ' + 세부품명 ' + cfg.prdNo : '');
+    if (!busy) {
+      $('status').textContent = data.fetchedAt
+        ? '마지막 업데이트 ' + shortDate(new Date(data.fetchedAt)) : '아직 불러오지 않음';
+    }
+
+    var all = visibleItems().filter(function (it) { return !hidden[it.no]; });
+    var open = all.filter(function (it) { return !it.closed; });
+    $('tOpen').textContent = open.length;
+    $('tSoon').textContent = open.filter(function (it) { return it.dd != null && it.dd <= 1; }).length;
+    $('tNew').textContent = open.filter(function (it) { return it.isNew; }).length;
+    $('tMine').textContent = open.filter(function (it) { return it.mine; }).length;
+
+    $('chips').innerHTML = [MY].concat(cfg.keywords).map(function (kw) {
+      var n = open.filter(function (it) { return kw === MY ? it.mine : it.kws.indexOf(kw) >= 0; }).length;
+      return '<button class="chip" data-kw="' + esc(kw) + '" aria-pressed="' + (activeKw === kw) + '">' + esc(kw) + '<small>' + n + '</small></button>';
+    }).join('');
+
+    var fAmt = $('fAmt').value, q = $('fText').value.trim().toLowerCase();
+    var showHidden = $('fHidden').checked;
+    var rows = visibleItems().filter(function (it) {
+      if (showHidden ? !hidden[it.no] : hidden[it.no]) return false;
+      if (!$('fClosed').checked && it.closed) return false;
+      if ($('fStar').checked && !stars[it.no]) return false;
+      if (activeKw && !(activeKw === MY ? it.mine : it.kws.indexOf(activeKw) >= 0)) return false;
+      if (fAmt === 's' && !(it.amt > 0 && it.amt <= 2e7)) return false;
+      if (fAmt === 'm' && !(it.amt > 2e7 && it.amt <= 1e8)) return false;
+      if (fAmt === 'l' && !(it.amt > 1e8)) return false;
+      if (q && (it.nm + ' ' + it.inst + ' ' + it.dm + ' ' + it.prd).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+
+    var sort = $('fSort').value, far = 8.64e15;
+    rows.sort(function (a, b) {
+      if (a.closed !== b.closed) return a.closed ? 1 : -1;
+      if (sort === 'amt') return b.amt - a.amt;
+      if (sort === 'ntce') return (b.ntceD ? b.ntceD.getTime() : 0) - (a.ntceD ? a.ntceD.getTime() : 0);
+      var ac = a.clseD ? a.clseD.getTime() : far, bc = b.clseD ? b.clseD.getTime() : far;
+      return a.closed ? bc - ac : ac - bc;
+    });
+
+    if (!rows.length) {
+      $('list').innerHTML = '<div class="empty">' + (data.fetchedAt
+        ? '조건에 맞는 공고가 없습니다. 필터를 풀거나 설정에서 키워드·기간을 넓혀 보세요.'
+        : '새로고침을 눌러 공고를 불러오세요.') + '</div>';
+      return;
+    }
+    $('list').innerHTML = rows.map(rowHtml).join('');
+  }
+
+  function rowHtml(it) {
+    var dCls = 'dday', dTxt;
+    if (it.closed) { dCls += ' end'; dTxt = '마감'; }
+    else if (it.dd == null) { dTxt = '-'; }
+    else { dTxt = it.dd === 0 ? '오늘' : 'D-' + it.dd; if (it.dd <= 1) dCls += ' soon'; }
+    var url = safeUrl(it.url);
+    var title = url
+      ? '<a class="title" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(it.nm) + '</a>'
+      : '<span class="title">' + esc(it.nm) + '</span>';
+    var org = it.dm && it.dm !== it.inst ? it.dm + ' (공고: ' + it.inst + ')' : (it.dm || it.inst);
+    var meta = [org, it.cntrct, it.sucs, it.prd, it.qty ? '수량 ' + it.qty + (it.unit || '') : '', it.ntceD ? '공고 ' + shortDate(it.ntceD) : '']
+      .filter(Boolean).map(esc).join(' · ');
+    var tags = (it.isNew ? '<span class="tag new">신규</span>' : '') +
+      (it.kind && it.kind !== '등록공고' ? '<span class="tag">' + esc(it.kind) + '</span>' : '') +
+      (it.mine ? '<span class="tag mine">직접생산 품목</span>' : '') +
+      it.kws.filter(function (k) { return k !== MY; }).map(function (k) { return '<span class="tag kw">' + esc(k) + '</span>'; }).join('');
+    var on = !!stars[it.no], hid = !!hidden[it.no];
+    return '<article class="row' + (it.closed ? ' closed' : '') + (it.mine ? ' mine' : '') + '">' +
+      '<div class="' + dCls + '">' + dTxt + '<small>' + (it.clseD ? esc(shortDate(it.clseD)) : '마감일 없음') + '</small></div>' +
+      '<div>' + title + '<div class="meta">' + meta + '</div><div class="tags">' + tags + '</div></div>' +
+      '<div class="amt" title="' + (it.amt ? it.amt.toLocaleString('ko-KR') + '원' : '') + '">' + money(it.amt) + '<small>' + esc(it.no) + '</small></div>' +
+      '<div class="acts">' +
+        '<button class="icon' + (on ? ' on' : '') + '" data-star="' + esc(it.no) + '" aria-pressed="' + on + '" title="관심 표시" aria-label="관심 표시">' + (on ? '★' : '☆') + '</button>' +
+        '<button class="icon" data-hide="' + esc(it.no) + '" title="' + (hid ? '숨김 해제' : '목록에서 숨기기') + '" aria-label="' + (hid ? '숨김 해제' : '목록에서 숨기기') + '">' + (hid ? '↩' : '✕') + '</button>' +
+      '</div></article>';
+  }
+
+  /* ---------- 이벤트 ---------- */
+  function fillSettings() {
+    $('cfgKw').value = cfg.keywords.join(', ');
+    $('cfgEx').value = cfg.excludes.join(', ');
+    $('cfgDays').value = String(cfg.days);
+    $('cfgPrdName').value = cfg.prdName || '';
+    $('cfgPrdNo').value = cfg.prdNo || '';
+    $('cfgKey').value = key;
+  }
+
+  $('saveKey0').addEventListener('click', function () {
+    var k = $('key0').value.trim();
+    if (!k) { showNotice('인증키를 붙여넣어 주세요.'); return; }
+    key = k; save(LS.key, key); fillSettings(); render(); refresh();
+  });
+  $('saveCfg').addEventListener('click', function () {
+    var kws = splitList($('cfgKw').value);
+    if (!kws.length) { showNotice('검색 키워드를 한 개 이상 입력하세요.'); return; }
+    var prdNo = $('cfgPrdNo').value.replace(/\D/g, '');
+    if (prdNo && prdNo.length !== 10) { showNotice('세부품명번호는 숫자 10자리입니다. 증명서의 번호를 다시 확인하세요.'); return; }
+    cfg = { keywords: kws, excludes: splitList($('cfgEx').value), days: Number($('cfgDays').value) || 14, prdName: $('cfgPrdName').value.trim(), prdNo: prdNo };
+    key = $('cfgKey').value.trim();
+    save(LS.cfg, cfg); save(LS.key, key);
+    if (activeKw && activeKw !== MY && kws.indexOf(activeKw) < 0) activeKw = null;
+    $('settings').open = false;
+    render(); refresh();
+  });
+  $('refresh').addEventListener('click', refresh);
+  ['fAmt', 'fSort', 'fClosed', 'fStar', 'fHidden'].forEach(function (id) { $(id).addEventListener('change', render); });
+  $('fText').addEventListener('input', render);
+  $('chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-kw]'); if (!b) return;
+    activeKw = activeKw === b.dataset.kw ? null : b.dataset.kw; render();
+  });
+  $('list').addEventListener('click', function (e) {
+    var s = e.target.closest('[data-star]'), h = e.target.closest('[data-hide]');
+    if (s) { var n = s.dataset.star; if (stars[n]) delete stars[n]; else stars[n] = 1; save(LS.star, stars); render(); }
+    if (h) { var m = h.dataset.hide; if (hidden[m]) delete hidden[m]; else hidden[m] = 1; save(LS.hide, hidden); render(); }
+  });
+
+  fillSettings();
+  render();
+  if (key && Date.now() - data.fetchedAt > STALE_MS) refresh();
+})();
+</script>
+</body>
+</html>
