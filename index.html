@@ -83,6 +83,9 @@
   .tag { font-size: 12px; border-radius: 5px; padding: 1px 7px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
   .tag.new { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
   .tag.kw { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+  .tag.prv { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .info { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; font-size: 14px; background: var(--accent-soft); border: 1px solid var(--line); }
+  .info[hidden] { display: none; }
   .tag.mine { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .row.mine { border-left: 4px solid var(--accent); }
   .amt { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -130,6 +133,7 @@
   </header>
 
   <div class="notice" id="notice" hidden></div>
+  <div class="info" id="prvInfo" hidden>민간(누리장터) 공고는 아직 표시되지 않습니다. 공공데이터포털에서 <a href="https://www.data.go.kr/data/15129456/openapi.do" target="_blank" rel="noopener">"조달청_누리장터 민간입찰공고서비스"</a>도 활용신청하면 같은 인증키로 함께 나옵니다. 필요 없으면 설정에서 끌 수 있습니다.</div>
 
   <section class="panel setup" id="setup" hidden>
     <h2>처음 한 번만 설정하면 됩니다</h2>
@@ -170,6 +174,13 @@
             <option value="clse">마감 임박순</option>
             <option value="ntce">최신 공고순</option>
             <option value="amt">금액 큰 순</option>
+          </select>
+        </label>
+        <label>구분
+          <select id="fSrc">
+            <option value="all">전체</option>
+            <option value="pub">공공(나라장터)</option>
+            <option value="prv">민간(누리장터)</option>
           </select>
         </label>
         <label><input type="checkbox" id="fClosed"> 마감된 공고 포함</label>
@@ -214,6 +225,10 @@
         <div class="hint">조달청 API는 한 번에 7일씩만 조회됩니다. 기간이 길수록 불러오는 시간이 늘어납니다.</div>
       </div>
       <div class="field">
+        <label><input type="checkbox" id="cfgPrv" style="width:auto"> 민간(누리장터) 공고도 함께 보기</label>
+        <div class="hint">공공데이터포털에서 "조달청_누리장터 민간입찰공고서비스" 활용신청이 필요합니다. 인증키는 같은 것을 씁니다.</div>
+      </div>
+      <div class="field">
         <label for="cfgKey">인증키</label>
         <input id="cfgKey" type="password" autocomplete="off" spellcheck="false">
       </div>
@@ -222,16 +237,20 @@
   </section>
 
   <footer>
-    자료: 조달청 나라장터 입찰공고정보서비스(공공데이터포털). 물품 공고 중 공고명에 키워드가 들어간 건만 보여주므로, 참가자격과 규격은 반드시 나라장터 원문에서 확인하세요.
+    자료: 조달청 나라장터 입찰공고정보서비스·누리장터 민간입찰공고서비스(공공데이터포털). 물품 공고 중 공고명에 키워드가 들어간 건만 보여주므로, 참가자격과 규격은 반드시 나라장터 원문에서 확인하세요.
   </footer>
 </div>
 
 <script>
 (function () {
   'use strict';
-  var API = 'https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoThngPPSSrch02';
+  var API = {
+    pub: 'https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoThngPPSSrch02',
+    prv: 'https://apis.data.go.kr/1230000/ao/PrvtBidNtceService/getPrvtBidPblancListInfoThngPPSSrch'
+  };
+  var NURI_URL = 'https://nuri.g2b.go.kr/';
   var LS = { key: 'bb_key', cfg: 'bb_cfg', data: 'bb_data', star: 'bb_star', hide: 'bb_hide', tune: 'bb_tune' };
-  var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미', '홍보물'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '' };
+  var DEFAULT_CFG = { keywords: ['가방', '에코백', '파우치', '배낭', '백팩', '장바구니', '꾸러미', '홍보물'], excludes: [], days: 14, prdName: '개인용소형가방', prdNo: '', prv: true };
   var MY = '내 품목';
   var DAY = 864e5, STALE_MS = 3 * 36e5, MAX_ROWS = 500, POOL = 3;
 
@@ -309,20 +328,20 @@
     return { items: items, total: Number(body.totalCount) || items.length };
   }
 
-  async function fetchPage(query, bgn, end, page, rows) {
+  async function fetchPage(src, query, bgn, end, page, rows) {
     var qs = new URLSearchParams(Object.assign({
       pageNo: page, numOfRows: rows, inqryDiv: 1, type: 'json',
       inqryBgnDt: stamp(bgn), inqryEndDt: stamp(end)
     }, query));
-    var res = await fetch(API + '?serviceKey=' + encKey(key) + '&' + qs.toString());
+    var res = await fetch(API[src] + '?serviceKey=' + encKey(key) + '&' + qs.toString());
     return parseResponse(await res.text());
   }
 
-  async function fetchWindow(query, bgn, end, rows) {
+  async function fetchWindow(src, query, bgn, end, rows) {
     var out = [];
     try {
       for (var page = 1; page <= Math.ceil(MAX_ROWS / rows); page++) {
-        var r = await fetchPage(query, bgn, end, page, rows);
+        var r = await fetchPage(src, query, bgn, end, page, rows);
         out = out.concat(r.items);
         if (page * rows >= r.total || !r.items.length) break;
       }
@@ -347,13 +366,13 @@
   }
 
   /* 한 검색 조건을 전체 기간에 대해 조회한다. 범위 초과(코드 07)가 나면 조회 단위를 줄여 다시 시도한다. */
-  async function fetchQuery(query, onItem) {
+  async function fetchQuery(src, query, onItem) {
     for (;;) {
       var used = { span: tune.span, rows: tune.rows };
       var wins = dayWindows(cfg.days, used.span);
       try {
         for (var i = 0; i < wins.length; i++) {
-          (await fetchWindow(query, wins[i][0], wins[i][1], used.rows)).forEach(onItem);
+          (await fetchWindow(src, query, wins[i][0], wins[i][1], used.rows)).forEach(onItem);
         }
         return;
       } catch (e) {
@@ -367,15 +386,25 @@
     }
   }
 
-  function slim(it, kw) {
+  function slim(it, kw, src) {
+    if (src === 'prv') {
+      return {
+        no: 'P:' + it.bidNtceNo, num: it.bidNtceNo, ord: it.bidNtceOrd || '', nm: it.ntceNm || it.bidNtceNm || '(공고명 없음)',
+        inst: it.ntceInsttNm || '', dm: it.aptHsmpNm || '',
+        ntce: it.nticeDt || it.rgstDt || '', clse: it.bidClseDt || '',
+        amt: Number(it.asignBdgtAmt) || Number(it.refAmt) || 0,
+        cntrct: it.cntrctMthdNm || '', sucs: it.sucsfbidMthdNm || '',
+        prd: '', qty: '', unit: '', kind: it.ntceDivNm || '', url: '', kws: [kw], src: 'prv'
+      };
+    }
     return {
-      no: it.bidNtceNo, ord: it.bidNtceOrd || '', nm: it.bidNtceNm || '(공고명 없음)',
+      no: it.bidNtceNo, num: it.bidNtceNo, ord: it.bidNtceOrd || '', nm: it.bidNtceNm || '(공고명 없음)',
       inst: it.ntceInsttNm || '', dm: it.dminsttNm || '',
       ntce: it.bidNtceDt || '', clse: it.bidClseDt || '',
       amt: Number(it.asignBdgtAmt) || Number(it.presmptPrce) || 0,
       cntrct: it.cntrctCnclsMthdNm || '', sucs: it.sucsfbidMthdNm || '',
       prd: it.dtilPrdctClsfcNoNm || '', qty: it.prdctQty || '', unit: it.prdctUnit || '',
-      kind: it.ntceKindNm || '', url: it.bidNtceDtlUrl || it.bidNtceUrl || '', kws: [kw]
+      kind: it.ntceKindNm || '', url: it.bidNtceDtlUrl || it.bidNtceUrl || '', kws: [kw], src: 'pub'
     };
   }
 
@@ -383,24 +412,30 @@
     if (busy || !key) return;
     busy = true; $('refresh').disabled = true; showNotice('');
     var tasks = [];
-    if (cfg.prdNo) tasks.push([MY, { dtilPrdctClsfcNo: cfg.prdNo }]);
-    cfg.keywords.forEach(function (kw) { tasks.push([kw, { bidNtceNm: kw }]); });
-    var map = {}, done = 0, failed = [], abort = null;
+    (cfg.prv ? ['pub', 'prv'] : ['pub']).forEach(function (src) {
+      if (cfg.prdNo) tasks.push([MY, { dtilPrdctClsfcNo: cfg.prdNo }, src]);
+      cfg.keywords.forEach(function (kw) { tasks.push([kw, { bidNtceNm: kw }, src]); });
+    });
+    /* 민간(누리장터) 조회 실패는 공공 목록을 막지 않는다: prvOff = 활용신청 전, prvFailed = 그 밖의 실패 */
+    var map = {}, done = 0, failed = [], abort = null, prvOff = false, prvFailed = 0;
+    var pubTotal = tasks.filter(function (t) { return t[2] === 'pub'; }).length;
 
     async function worker() {
       while (tasks.length && !abort) {
         var t = tasks.shift();
+        if (t[2] === 'prv' && prvOff) { done++; continue; }
         try {
-          await fetchQuery(t[1], function (it) {
+          await fetchQuery(t[2], t[1], function (it) {
             if (!it || !it.bidNtceNo) return;
-            var s = slim(it, t[0]), prev = map[s.no];
+            var s = slim(it, t[0], t[2]), prev = map[s.no];
             if (!prev) { map[s.no] = s; return; }
             var kws = prev.kws.indexOf(t[0]) < 0 ? prev.kws.concat(t[0]) : prev.kws;
             if (String(s.ord) > String(prev.ord)) map[s.no] = s;
             map[s.no].kws = kws;
           });
         } catch (e) {
-          if (isAuthError(e)) abort = e; else failed.push(e);
+          if (t[2] === 'prv') { if (isAuthError(e)) prvOff = true; else prvFailed++; }
+          else if (isAuthError(e)) abort = e; else failed.push(e);
         }
         done++;
         $('status').textContent = '불러오는 중… ' + done + '/' + total;
@@ -415,15 +450,15 @@
     if (abort) {
       showNotice((ERR_HELP[abort.code] || '조회에 실패했습니다.') + ' (조달청 응답: ' + abort.message + ', 코드 ' + abort.code + ')');
       $('settings').open = true;
-    } else if (failed.length === total) {
+    } else if (failed.length === pubTotal) {
       var f = failed[0] || {};
       tune = { span: 7, rows: 100 }; save(LS.tune, tune);
       showNotice('공고를 불러오지 못했습니다. ' + (ERR_HELP[f.code] || (f.code ? '조달청 서버가 요청을 거절했습니다. 이 문구를 그대로 알려주세요.' : '인터넷 연결을 확인한 뒤 다시 시도하세요.')) +
         ' (' + (f.message || '') + (f.code ? ', 코드 ' + f.code : '') + (f.where ? ', 조회 ' + f.where : '') + ')');
     } else {
-      data = { fetchedAt: Date.now(), items: Object.keys(map).map(function (k) { return map[k]; }) };
+      data = { fetchedAt: Date.now(), prvOff: prvOff, items: Object.keys(map).map(function (k) { return map[k]; }) };
       save(LS.data, data);
-      if (failed.length) showNotice('일부 키워드 조회에 실패해 목록이 완전하지 않을 수 있습니다 (' + failed.length + '/' + total + '건 실패). 잠시 뒤 새로고침하세요.');
+      if (failed.length || prvFailed) showNotice('일부 조회에 실패해 목록이 완전하지 않을 수 있습니다 (' + (failed.length + prvFailed) + '/' + total + '건 실패). 잠시 뒤 새로고침하세요.');
     }
     render();
   }
@@ -456,7 +491,8 @@
     $('refresh').hidden = !hasKey;
     if (!hasKey) { $('status').textContent = ''; return; }
 
-    $('sub').textContent = '나라장터 물품 공고 · 최근 ' + cfg.days + '일 · 키워드 ' + cfg.keywords.length + '개' + (cfg.prdNo ? ' + 세부품명 ' + cfg.prdNo : '');
+    $('prvInfo').hidden = !(cfg.prv && data.prvOff);
+    $('sub').textContent = (cfg.prv && !data.prvOff ? '나라장터·누리장터' : '나라장터') + ' 물품 공고 · 최근 ' + cfg.days + '일 · 키워드 ' + cfg.keywords.length + '개' + (cfg.prdNo ? ' + 세부품명 ' + cfg.prdNo : '');
     if (!busy) {
       $('status').textContent = data.fetchedAt
         ? '마지막 업데이트 ' + shortDate(new Date(data.fetchedAt)) : '아직 불러오지 않음';
@@ -474,12 +510,13 @@
       return '<button class="chip" data-kw="' + esc(kw) + '" aria-pressed="' + (activeKw === kw) + '">' + esc(kw) + '<small>' + n + '</small></button>';
     }).join('');
 
-    var fAmt = $('fAmt').value, q = $('fText').value.trim().toLowerCase();
+    var fAmt = $('fAmt').value, fSrc = $('fSrc').value, q = $('fText').value.trim().toLowerCase();
     var showHidden = $('fHidden').checked;
     var rows = visibleItems().filter(function (it) {
       if (showHidden ? !hidden[it.no] : hidden[it.no]) return false;
       if (!$('fClosed').checked && it.closed) return false;
       if ($('fStar').checked && !stars[it.no]) return false;
+      if (fSrc !== 'all' && (it.src || 'pub') !== fSrc) return false;
       if (activeKw && !(activeKw === MY ? it.mine : it.kws.indexOf(activeKw) >= 0)) return false;
       if (fAmt === 's' && !(it.amt > 0 && it.amt <= 2e7)) return false;
       if (fAmt === 'm' && !(it.amt > 2e7 && it.amt <= 1e8)) return false;
@@ -517,8 +554,9 @@
       : '<span class="title">' + esc(it.nm) + '</span>';
     var org = it.dm && it.dm !== it.inst ? it.dm + ' (공고: ' + it.inst + ')' : (it.dm || it.inst);
     var meta = [org, it.cntrct, it.sucs, it.prd, it.qty ? '수량 ' + it.qty + (it.unit || '') : '', it.ntceD ? '공고 ' + shortDate(it.ntceD) : '']
-      .filter(Boolean).map(esc).join(' · ');
-    var tags = (it.isNew ? '<span class="tag new">신규</span>' : '') +
+      .filter(Boolean).map(esc).join(' · ') +
+      (it.src === 'prv' ? ' · <a href="' + NURI_URL + '" target="_blank" rel="noopener">누리장터에서 공고번호로 찾기</a>' : '');
+    var tags = (it.src === 'prv' ? '<span class="tag prv">민간</span>' : '') + (it.isNew ? '<span class="tag new">신규</span>' : '') +
       (it.kind && it.kind !== '등록공고' ? '<span class="tag">' + esc(it.kind) + '</span>' : '') +
       (it.mine ? '<span class="tag mine">직접생산 품목</span>' : '') +
       it.kws.filter(function (k) { return k !== MY; }).map(function (k) { return '<span class="tag kw">' + esc(k) + '</span>'; }).join('');
@@ -526,7 +564,7 @@
     return '<article class="row' + (it.closed ? ' closed' : '') + (it.mine ? ' mine' : '') + '">' +
       '<div class="' + dCls + '">' + dTxt + '<small>' + (it.clseD ? esc(shortDate(it.clseD)) : '마감일 없음') + '</small></div>' +
       '<div>' + title + '<div class="meta">' + meta + '</div><div class="tags">' + tags + '</div></div>' +
-      '<div class="amt" title="' + (it.amt ? it.amt.toLocaleString('ko-KR') + '원' : '') + '">' + money(it.amt) + '<small>' + esc(it.no) + '</small></div>' +
+      '<div class="amt" title="' + (it.amt ? it.amt.toLocaleString('ko-KR') + '원' : '') + '">' + money(it.amt) + '<small>' + esc(it.num || it.no) + '</small></div>' +
       '<div class="acts">' +
         '<button class="icon' + (on ? ' on' : '') + '" data-star="' + esc(it.no) + '" aria-pressed="' + on + '" title="관심 표시" aria-label="관심 표시">' + (on ? '★' : '☆') + '</button>' +
         '<button class="icon" data-hide="' + esc(it.no) + '" title="' + (hid ? '숨김 해제' : '목록에서 숨기기') + '" aria-label="' + (hid ? '숨김 해제' : '목록에서 숨기기') + '">' + (hid ? '↩' : '✕') + '</button>' +
@@ -540,6 +578,7 @@
     $('cfgDays').value = String(cfg.days);
     $('cfgPrdName').value = cfg.prdName || '';
     $('cfgPrdNo').value = cfg.prdNo || '';
+    $('cfgPrv').checked = !!cfg.prv;
     $('cfgKey').value = key;
   }
 
@@ -553,7 +592,7 @@
     if (!kws.length) { showNotice('검색 키워드를 한 개 이상 입력하세요.'); return; }
     var prdNo = $('cfgPrdNo').value.replace(/\D/g, '');
     if (prdNo && prdNo.length !== 10) { showNotice('세부품명번호는 숫자 10자리입니다. 증명서의 번호를 다시 확인하세요.'); return; }
-    cfg = { keywords: kws, excludes: splitList($('cfgEx').value), days: Number($('cfgDays').value) || 14, prdName: $('cfgPrdName').value.trim(), prdNo: prdNo };
+    cfg = { keywords: kws, excludes: splitList($('cfgEx').value), days: Number($('cfgDays').value) || 14, prdName: $('cfgPrdName').value.trim(), prdNo: prdNo, prv: $('cfgPrv').checked };
     key = $('cfgKey').value.trim();
     save(LS.cfg, cfg); save(LS.key, key);
     if (activeKw && activeKw !== MY && kws.indexOf(activeKw) < 0) activeKw = null;
@@ -561,7 +600,7 @@
     render(); refresh();
   });
   $('refresh').addEventListener('click', refresh);
-  ['fAmt', 'fSort', 'fClosed', 'fStar', 'fHidden'].forEach(function (id) { $(id).addEventListener('change', render); });
+  ['fAmt', 'fSrc', 'fSort', 'fClosed', 'fStar', 'fHidden'].forEach(function (id) { $(id).addEventListener('change', render); });
   $('fText').addEventListener('input', render);
   $('chips').addEventListener('click', function (e) {
     var b = e.target.closest('[data-kw]'); if (!b) return;
